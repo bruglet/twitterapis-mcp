@@ -218,7 +218,11 @@ try {
           .every((tool) => !names.has(tool.name)),
         "tools/list hides the other write tools",
       );
-      assert.ok(list.tools.every((tool) => tool.name && tool.inputSchema?.type === "object"));
+      for (const { inputSchema } of list.tools) {
+        assert.equal(inputSchema.type, "object");
+        assert.deepEqual(inputSchema.properties.endpoint.enum, ["primary", "alternative"]);
+        assert.ok(!inputSchema.required?.includes("endpoint"));
+      }
     }
     const hiddenRead = await clients[0].client.callTool({ name: "twitter_feedback_list", arguments: {} });
     assert.equal(hiddenRead.isError, true);

@@ -26,6 +26,10 @@ export async function main() {
     accessAuthenticator,
     mcpServerFactory: () => createMcpServer({
       apiKey: process.env.TWITTERAPIS_KEY,
+      defaultEndpoint: process.env.X_DEFAULT_ENDPOINT || "primary",
+      tweetApiProxy: process.env.TWEETAPI_PROXY,
+      tweetApiKey: process.env.TWEETAPI_KEY,
+      tweetApiAuthToken: process.env.TWEETAPI_AUTH_TOKEN,
       baseUrl: process.env.TWITTERAPIS_BASE_URL,
       timeoutMs: Number(process.env.TWITTERAPIS_TIMEOUT_MS),
     }),

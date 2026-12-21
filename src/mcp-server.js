@@ -2,6 +2,7 @@ import { z } from "zod";
 import { PLAYBOOKS } from "./playbooks.js";
 import { createRequire } from "node:module";
 import { createServer } from "./server.js";
+import { createTweetApi, supportsAlternative } from "./tweetapi.js";
 import { TOOLS } from "./tools.js";
 
 const VERSION = createRequire(import.meta.url)("../package.json").version;
@@ -80,12 +81,33 @@ if (REGISTERED_TOOLS.length !== ALLOWED_TOOLS.size) {
 }
 
 export function createMcpServer({ callEndpoint, version = VERSION, ...options } = {}) {
+  const defaultEndpoint = options.defaultEndpoint ?? "primary";
+  if (!["primary", "alternative"].includes(defaultEndpoint)) {
+    throw new Error("X_DEFAULT_ENDPOINT must be primary or alternative");
+  }
+  if (options.baseUrl && /(^|\.)tweetapi\.com\.?$/i.test(new URL(options.baseUrl).hostname)) {
+    throw new Error("TWITTERAPIS_BASE_URL cannot point at TweetAPI. Use X_DEFAULT_ENDPOINT instead.");
+  }
+  const alternative = createTweetApi(options);
   return createServer({
     ...options,
     version,
-    tools: REGISTERED_TOOLS.map((tool) => tool.name === "twitter_grok_chat"
-      ? { ...tool, shape: { ...tool.shape, messages: z.union([tool.shape.messages, z.string()]).optional() } }
-      : tool),
+    tools: REGISTERED_TOOLS.map(tool => {
+      const shape = { ...tool.shape };
+      if (tool.name === "twitter_grok_chat") {
+        shape.messages = z.union([shape.messages, z.string()]).optional();
+      }
+      shape.endpoint = z.enum(["primary", "alternative"]).optional().describe(
+        `Default: ${defaultEndpoint}. Primary is TwitterAPIs.com (listed prices and docs). ` +
+        (supportsAlternative(tool.name) ? "Alternative is TweetAPI.com, separately billed." : "Alternative unavailable for this tool."),
+      );
+      return { ...tool, shape };
+    }),
+    wrapTool: (tool, primary) => ({ endpoint = defaultEndpoint, ...args } = {}, extra) => {
+      if (endpoint === "primary") return primary(args, extra);
+      if (endpoint === "alternative") return alternative(tool.name, args, extra?.signal);
+      return { isError: true, content: [{ type: "text", text: "Invalid endpoint. Use primary or alternative." }] };
+    },
     playbooks: PLAYBOOKS.filter((playbook) => !["launch-day-monitor", "competitor-follower-outreach"].includes(playbook.name)),
     endpointCaller: callEndpoint,
     instructions: "Live X data is available through this connector. Use read tools for current X posts and profiles. Attachment URLs are not readable by the model; inspect them with twitter_grok_chat only when essential because free-tier Grok is rate-limited. Only session setup, session deletion, login and Grok chat writes are enabled; all other write actions are unavailable.",
