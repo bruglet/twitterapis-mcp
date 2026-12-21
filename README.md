@@ -1,6 +1,6 @@
 # TwitterAPIs Remote MCP
 
-This fork runs the [twitterapis.com](https://www.twitterapis.com) API as a remote Model Context Protocol service. It keeps the upstream TwitterAPIs tools, schemas, and REST behavior.
+This fork runs the [twitterapis.com](https://www.twitterapis.com) API as a remote Model Context Protocol service. It also supports [TweetAPI.com](https://tweetapi.com/docs/explore/search) for selected reads.
 
 ## Remote MCP
 
@@ -24,13 +24,49 @@ Set these environment variables in the container or Quadlet environment file:
 
 | Environment variable | Required | Default | Purpose |
 |---|---|---|---|
-| `TWITTERAPIS_KEY` | Yes | None | API key from the [twitterapis.com dashboard](https://www.twitterapis.com/dashboard) |
+| `X_DEFAULT_ENDPOINT` | No | `primary` | Use `primary` or `alternative` when a call omits endpoint |
+| `TWEETAPI_KEY` | For alternative | None | Separate [TweetAPI key](https://tweetapi.com/dashboard/api-keys) |
+| `TWEETAPI_PROXY` | For alternative media status | None | Separate proxy in `host:port@username:password` format |
+| `TWEETAPI_AUTH_TOKEN` | For private alternative reads | None | Dedicated X auth token for TweetAPI |
+| `TWITTERAPIS_KEY` | For primary | None | API key from the [twitterapis.com dashboard](https://www.twitterapis.com/dashboard) |
 | `TWITTERAPIS_BASE_URL` | No | `https://api.twitterapis.com` | TwitterAPIs REST API host |
 | `TWITTERAPIS_TIMEOUT_MS` | No | `30000` | Request timeout in milliseconds |
 | `CF_ACCESS_TEAM_DOMAIN` | Yes | None | Cloudflare Access team URL, for example `https://example.cloudflareaccess.com` |
 | `CF_ACCESS_AUD` | Yes | None | Cloudflare Access application audience tag |
 | `HOST` | No | `0.0.0.0` | HTTP listen address |
 | `PORT` | No | `3000` | HTTP listen port |
+
+## Choosing a provider
+
+All 65 remote tools take an optional `endpoint`. Existing calls use TwitterAPIs.com by default. To switch, change `X_DEFAULT_ENDPOINT=alternative` and restart the service with the new environment. An explicit value always wins. Errors never trigger a switch. Keep the same endpoint for every page of a query. Cursors belong to one provider.
+
+For example, pass these arguments to `twitter_advanced_search`.
+
+```json
+{"query":"from:openai","product":"Latest","endpoint":"alternative"}
+```
+
+The prices, provenance resources and upstream tool reference below describe primary. TweetAPI uses its own [v2 API](https://tweetapi.com/openapi-v2.json) and billing. A handle lookup, country lookup or complete history can make multiple billable requests. Prefer numeric IDs for timelines. Complete reads stop at the requested target, exhaustion or 100 pages. A timeout fails the call. No provider-specific billing totals are inferred.
+
+### Alternative coverage
+
+Names below omit the `twitter_` prefix. These 40 tools have alternative adapters.
+
+- Search and profiles — `advanced_search`, `user_search`, `user_info`, `user_info_by_id`, `user_about`, `user_affiliates`, `check_follow_relationship`.
+- Timelines and connections — `user_tweets`, `user_tweets_and_replies`, `user_tweets_complete`, `user_media`, `user_mentions`, `user_followers`, `user_following`, `user_followers_v2`, `user_following_v2`, `user_verified_followers`.
+- Posts and articles — `tweet_detail`, `tweet_replies`, `tweet_retweeters`, `tweet_quotes`, `article_get` by announcement tweet only.
+- Lists, communities, Spaces and trends — `list_members`, `list_followers`, `list_tweets`, `list_timeline`, `community_search`, `community_info`, `community_members`, `community_tweets`, `spaces_info`, `trends`, `trends_locations`.
+- Account reads — `bookmarks`, `user_likes` (own user ID only), `blocking`, `muting`, `dm_list`, `dm_conversation`, `media_status`. These require `TWEETAPI_AUTH_TOKEN`. Only configure it if every authorized caller should have access to that account, including DMs. TweetAPI requires the token in its HTTPS query string. Keep URLs out of logs. Inline cookies, proxies and user agents are rejected. Primary sessions and keys are never reused.
+
+Page sizes are advisory except where the provider accepts a count. Search supplies media, mentions, filtered list feeds and ranked quotes. Search coverage and ordering can differ. Use the returned `next_cursor`, or `min_entry_id` as `max_id` for DMs. Alternative results use the primary envelopes and snake_case fields where available. Some optional fields, article formatting, quote coverage statistics and community roles or pins may be missing. Compact output is a local projection. Affiliate teams, trends category tabs and owner-only article IDs are unsupported. Paid partnership filtering requires explicit labels in the response.
+
+### Primary only
+
+The following 25 tools return an MCP error on alternative before sending any request. Select `endpoint="primary"` to use them.
+
+- No equivalent result or account state — `user_status`, `followers_you_know`, `tweet_thread`, `community_about`, `community_moderators`, `community_memberships`, `home_timeline`, `bookmark_search`, `bookmark_folders`, `bookmark_folder_timeline`, `article_list`.
+- Grok and primary sessions — `grok_chat`, `grok_config`, `customer_session`, `customer_session_status`, `customer_session_delete`, `user_login`. TweetAPI login does not create a TwitterAPIs session.
+- Provider account and monitoring — `account_me`, `account_payments`, `monitor_list`, `monitor_health`, `monitor_account_health`, `monitor_deliveries`, `x_user_stream_list_users`, `monitor_webhook_list`.
 
 ## Container
 
@@ -81,11 +117,11 @@ The workflow publishes `latest` and `sha-<commit>` for `main`. It also publishes
 
 ## Tools
 
-75 registered tools: 71 reads and 4 allowed write actions. Most user endpoints accept `username` (handle without @) **or** `user_id` (`twitter_user_likes` and `twitter_user_tweets_complete` require `user_id`); tweet endpoints accept `id` **or** `url`; paginated endpoints return a `cursor` you pass back to get the next page. Four of the reads are free account lookups (`twitter_account_me`, `twitter_account_payments`, `twitter_feedback_get`, `twitter_feedback_list`); the read-only monitoring tools are also free.
+65 registered tools: 61 reads and 4 allowed write actions. Most user endpoints accept `username` (handle without @) **or** `user_id` (`twitter_user_likes` and `twitter_user_tweets_complete` require `user_id`); tweet endpoints accept `id` **or** `url`; paginated endpoints return a `cursor` you pass back to get the next page. Two reads are free account lookups (`twitter_account_me`, `twitter_account_payments`); the read-only monitoring tools are also free.
 
 Public reads work with your API key. Account-only reads and 4 allowed write actions usually require a linked X session or per-call credentials. The allowed actions are `twitter_grok_chat`, `twitter_customer_session`, `twitter_customer_session_delete`, and `twitter_user_login`.
 
-The complete upstream catalog contains 120 tools. This fork keeps all generated tool definitions, but it does not register the other 45 write actions. MCP clients cannot list or call those tools. The tables below preserve the complete upstream catalog for synchronization and attribution.
+The complete upstream catalog contains 120 tools. Only names in the [connector allowlist](src/mcp-server.js) are registered. MCP clients cannot list or call the other 10 reads and 45 write actions. The tables below preserve the complete upstream catalog for synchronization and attribution.
 
 ### Reads
 

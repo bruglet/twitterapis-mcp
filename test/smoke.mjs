@@ -198,9 +198,16 @@ try {
         new Set(REGISTERED_TOOLS.map((tool) => tool.name)),
         "tools/list matches the registration filter",
       );
-      assert.ok(
-        TOOLS.filter((tool) => !tool.write).every((tool) => names.has(tool.name)),
-        "tools/list exposes all 63 read tools",
+      assert.equal(names.size, 65);
+      assert.deepEqual(
+        TOOLS.filter(tool => !tool.write && !names.has(tool.name)).map(tool => tool.name).sort(),
+        [
+          "twitter_audience_summary", "twitter_check_follow_relationship_batch",
+          "twitter_creator_commentary_video", "twitter_draft_list", "twitter_feedback_get",
+          "twitter_feedback_list", "twitter_grok_chat_result", "twitter_scheduled_list",
+          "twitter_tweet_replies_complete", "twitter_user_about_batch",
+        ],
+        "the ten upstream-only reads stay hidden",
       );
       assert.ok(
         [...allowedWriteTools].every((name) => names.has(name)),
@@ -209,10 +216,17 @@ try {
       assert.ok(
         TOOLS.filter((tool) => tool.write && !allowedWriteTools.has(tool.name))
           .every((tool) => !names.has(tool.name)),
-        "tools/list hides the other 32 write tools",
+        "tools/list hides the other write tools",
       );
-      assert.ok(list.tools.every((tool) => tool.name && tool.inputSchema?.type === "object"));
+      for (const { inputSchema } of list.tools) {
+        assert.equal(inputSchema.type, "object");
+        assert.deepEqual(inputSchema.properties.endpoint.enum, ["primary", "alternative"]);
+        assert.ok(!inputSchema.required?.includes("endpoint"));
+      }
     }
+    const hiddenRead = await clients[0].client.callTool({ name: "twitter_feedback_list", arguments: {} });
+    assert.equal(hiddenRead.isError, true);
+    assert.match(hiddenRead.content[0].text, /not found|unknown/i);
     const hiddenToolResult = await clients[0].client.callTool({
       name: "twitter_create_tweet",
       arguments: { text: "must not send" },

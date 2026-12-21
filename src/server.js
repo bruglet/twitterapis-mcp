@@ -354,6 +354,7 @@ export function createServer({
   tools = TOOLS,
   playbooks = PLAYBOOKS,
   endpointCaller,
+  wrapTool,
   version = VERSION,
   instructions = INSTRUCTIONS,
 } = {}) {
@@ -521,6 +522,7 @@ export function createServer({
       const res = await fetchImpl(url, {
         method,
         headers,
+        redirect: "error",
         body: reqBody,
         signal: ctrl.signal,
       });
@@ -730,7 +732,7 @@ export function createServer({
     server.registerTool(
       tool.name,
       { title, description, inputSchema: shape, annotations },
-      run,
+      wrapTool ? wrapTool(tool, run) : run,
     );
   }
 
