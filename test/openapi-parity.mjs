@@ -33,12 +33,9 @@ const SNAPSHOT = resolve(HERE, "openapi.snapshot.json");
 // openapi paths omit the /twitter prefix the MCP tool paths carry.
 const norm = (p) => p.replace(/^\/twitter/, "");
 
-// Every public openapi endpoint now has a first-class MCP tool (customer/session,
-// user_login and media/upload used to be walled here; they are now real tools), so
-// nothing is excluded from the "every endpoint has a tool" coverage check. Keep
-// this empty: any path added here is EXCLUDED from that check and needs a reason.
-// Entries are "METHOD /path", e.g. "DELETE /monitor/{id}".
-const NO_TOOL_ALLOWLIST = new Set([]);
+// The live docs added this read after our vendored catalog. It is outside
+// the connector allowlist. Remove the exception when syncing that tool.
+const NO_TOOL_ALLOWLIST = new Set(["GET /trends/story"]);
 
 // Tool args that map to request HEADERS or are universal pagination, so they are
 // NOT expected to appear as openapi query/body params.
